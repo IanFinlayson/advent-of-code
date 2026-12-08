@@ -1,6 +1,7 @@
 use std::io;
 use std::collections::HashSet;
 
+#[derive(Debug)]
 enum Button {
     Append(u32),
     Multiply(u32),
@@ -41,7 +42,7 @@ fn read_input() -> Vec<Button> {
                     buttons.push(Button::Divide(chars[2].to_digit(10).expect("invalid number")));
                 }
                 // [A->B]
-                else if chars[1] == '-' && chars[2] == '>' {
+                else if chars[2] == '-' && chars[3] == '>' {
                     buttons.push(Button::Replace(chars[1].to_digit(10).expect("invalid number"),
                                                  chars[4].to_digit(10).expect("invalid number")));
                 }
@@ -72,7 +73,7 @@ fn dec_to_octal(mut time: u32) -> u32 {
     }
 
     while time != 0 {
-        octal.push_str((time / 8).to_string().as_str());
+        octal = (time % 8).to_string() + octal.as_str();
         time /= 8;
     }
 
@@ -109,49 +110,44 @@ fn process_button(time: u32, btn: &Button) -> u32 {
     }
 }
 
-// TODO
-// make it go in three passes instead of just continually
-// add to a new hashset for each generation, and then scan through all
-// of them
 fn main() {
     let buttons = read_input();
 
-    // make a hash set of (time, num buttons pressed) and continuously add to it until done
-    let mut reachable = HashSet::new();
-    reachable.insert((0, 0));
+    // we make a vector of hash sets of reachable numbers, one for each gen
+    let mut reachable = Vec::new();
+    let mut gen0 = HashSet::new();
+    gen0.insert(0);
+    reachable.push(gen0);
 
-    let mut modified = true;
-    while modified {
-        modified = false;
-        let mut newuns = Vec::new();
-        newuns.clear();
+    // we then loop three times, for the three buttons we can push
+    for i in 0..3 {
+        // make a new HashSet for this generation
+        let mut nextgen = HashSet::new();
 
-        for (time, pressed) in &reachable {
-            // if we're out of time, move on
-            if *pressed == 3 {
-                continue;
-            }
-
-            // try pressing all the buttons we have
+        // for each thing in the old gen, try all the buttons, adding to new
+        for time in &reachable[i] {
             for button in &buttons {
                 let newtime = process_button(*time, button);
-
-                if !reachable.contains(&(newtime, pressed + 1)) {
-                    newuns.push((newtime, pressed + 1));
-                    println!("adding ({newtime}, {pressed})");
-                    modified = true;
-                }
+                nextgen.insert(newtime);
+                //println!("turned {time} into {newtime} with {:?}", button);
             }
         }
 
-        // add the new ones
-        for pair in &newuns {
-            reachable.insert(*pair);
+        reachable.push(nextgen);
+    }
+
+    // collapse all the times in any gen into one set
+    let mut collapsed = HashSet::new();
+    for g in reachable {
+        for time in g {
+            collapsed.insert(time);
         }
     }
 
+    /* count em up */
     let mut sum = 0;
-    for (time, _) in &reachable {
+    for time in collapsed {
+        println!("We got {time}");
         sum += time;
     }
 
