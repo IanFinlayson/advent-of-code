@@ -21,8 +21,8 @@ fn atoi(s: &str) -> i32 {
     }
 }
 
-fn read_input() -> HashMap<String, Direction> {
-    let mut locations = HashMap::new();
+fn read_input() -> Vec<(String, Direction)> {
+    let mut locations = Vec::new();
 
     loop {
         let mut line = String::new();
@@ -38,23 +38,23 @@ fn read_input() -> HashMap<String, Direction> {
                 // parse it into the enum value
                 if parts[2] == "at" {
                     let nums: Vec<&str> = parts[3].split(",").collect();
-                    locations.insert(String::from(parts[0]), Direction::Exact(atoi(nums[0]), atoi(nums[1])));
+                    locations.push((String::from(parts[0]), Direction::Exact(atoi(nums[0]), atoi(nums[1]))));
                 } else if parts[2] == "between" {
                     let a = parts[0];
                     let b = parts[3];
                     let c = parts[5];
-                    locations.insert(String::from(a), Direction::Between(String::from(b), String::from(c)));
+                    locations.push((String::from(a), Direction::Between(String::from(b), String::from(c))));
 
                     // now we put in two "double" directions too!
-                    locations.insert(String::from(b), Direction::Double(String::from(c), String::from(a)));
-                    locations.insert(String::from(c), Direction::Double(String::from(b), String::from(a)));
+                    locations.push((String::from(b), Direction::Double(String::from(c), String::from(a))));
+                    locations.push((String::from(c), Direction::Double(String::from(b), String::from(a))));
                 } else {
                     let a = parts[0];
                     let b = parts[4];
                     let nums: Vec<&str> = parts[2].split(",").collect();
                     // put in both directions here
-                    locations.insert(String::from(a), Direction::Relative(String::from(b), atoi(nums[0]), atoi(nums[1])));
-                    locations.insert(String::from(b), Direction::Relative(String::from(a), -1 * atoi(nums[0]), -1 * atoi(nums[1])));
+                    locations.push((String::from(a), Direction::Relative(String::from(b), atoi(nums[0]), atoi(nums[1]))));
+                    locations.push((String::from(b), Direction::Relative(String::from(a), -1 * atoi(nums[0]), -1 * atoi(nums[1]))));
                 }
             },
             Err(_) => {
@@ -66,49 +66,77 @@ fn read_input() -> HashMap<String, Direction> {
     locations
 }
 
-// find a place's coordinates, recursively
-fn find(dest: &str, locations: &mut HashMap<String, Direction>) -> (i32, i32) {
-    let dir = locations.get(dest).expect("all strings will be found").clone();
+// go through the directions and see what we can find
+fn churn(locations: Vec<(String, Direction)>) {
+    // keep track of what we know
+    let mut known: HashMap<String, (i32, i32)> = HashMap::new();
 
-    println!("Looing for {dest}");
+    // we do this until a pass yields no changes
+    let mut change = true;
+    let mut pass = 1;
 
-    let (herex, herey) = match dir {
-        Direction::Exact(x, y) => return (x, y),
+    while change {
+        change = false;
+        println!("Pass {pass}:");
+        for (place, direction) in &locations {
+            // skip places we already know about
+            if known.contains_key(place) {
+                continue;
+            }
 
-        Direction::Relative(other, dx, dy) => {
-            let (ox, oy) = find(&other, locations);
-            (ox + dx, oy + dy)
+            // peep this direction
+            match direction {
+                Direction::Exact(x, y) => {
+                    println!("    Adding info for {place}");
+                    known.insert(place.to_string(), (*x, *y));
+                    change = true;
+                }
+
+                Direction::Relative(other, dx, dy) => {
+                    if known.contains_key(other) {
+                        let (ox, oy) = known.get(other).expect("..");
+                        println!("    Adding info for {place}");
+                        known.insert(place.to_string(), (ox + dx, oy + dy));
+                        change = true;
+                    }
+                }
+
+                Direction::Between(a, b) => {
+                    if known.contains_key(a) && known.contains_key(b) {
+                        let (ax, ay) = known.get(a).expect("..");
+                        let (bx, by) = known.get(b).expect("..");
+                        println!("    Adding info for {place}");
+                        known.insert(place.to_string(), ((ax + bx) / 2, (ay + by) / 2));
+                        change = true;
+                    }
+                }
+
+                Direction::Double(a, b) => {
+                    if known.contains_key(a) && known.contains_key(b) {
+                        let (ax, ay) = known.get(a).expect("..");
+                        let (bx, by) = known.get(b).expect("..");
+
+                        // we are the dx/dy of a to b, applied to b
+                        let dx = ax - bx;
+                        let dy = ay - by;
+                        println!("    Adding info for {place}");
+                        known.insert(place.to_string(), (bx + dx, by + dy));
+                        change = true;
+                    }
+                }
+            }
         }
 
-        Direction::Between(a, b) => {
-            let (ax, ay) = find(&a, locations);
-            let (bx, by) = find(&b, locations);
-            ((ax + bx) / 2, (ay + by) / 2)
-        }
-
-        Direction::Double(a, b) => {
-            let (ax, ay) = find(&a, locations);
-            let (bx, by) = find(&b, locations);
-
-            // we are the dx/dy of a to b, applied to b
-            let dx = ax - bx;
-            let dy = ay - by;
-            (bx + dx, by + dy)
-        }
-    };
-
-    // memoize it for next time
-    locations.insert(String::from(dest), Direction::Exact(herex, herey));
-    (herex, herey)
+        pass += 1;
+    }
 }
 
 
 fn main() {
-    let mut locations = read_input();
-    let (x, y) = find("X", &mut locations);
-    println!("{x},{y}");
+    let locations = read_input();
+    churn(locations);
+    println!("Done churning!");
 }
-
 
 
 
